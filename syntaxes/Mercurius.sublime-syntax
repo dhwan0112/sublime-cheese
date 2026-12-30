@@ -1,0 +1,60 @@
+%YAML 1.2
+---
+name: CHEESE Mercurius
+file_extensions:
+  - mercurius
+  - merc
+scope: source.mercurius
+version: 2
+
+contexts:
+  main:
+    - match: '#.*$'
+      scope: comment.line.number-sign.mercurius
+
+    - match: '^\s*(geometry)\b'
+      captures:
+        1: entity.name.section.block.mercurius
+      push: geometry_block
+
+    - match: '^\s*(casci|casscf|scf|rhf|uhf|rohf|dft|mp2|ccsd|hf)\b'
+      captures:
+        1: keyword.control.method.mercurius
+
+    - match: '^\s*(basis|charge|multiplicity|units|jk|threads|memory_mb|symmetry|restart_write|restart_read|restart|cas_solver|cas_twos|cas_nroots|cas_nelec|cas_norb|active_space|max_iter|conv_tol|guess|functional|method|print_level)\b'
+      captures:
+        1: variable.parameter.mercurius
+
+    - match: '\b(incore|direct|df|ri|auto|none|angstrom|bohr|davidson|fci|exact|true|false|on|off)\b'
+      scope: support.constant.mercurius
+
+    - match: '(?i)\b(?:def2-(?:SVP|TZVP|TZVPP|QZVP|QZVPP)(?:/[JC])?|ma-def2-\S+|cc-pV[DTQ5]Z(?:/C)?|aug-cc-pV[DTQ5]Z(?:/C)?|STO-3G|6-31G\*\*?|6-311\+?\+?G\*\*?|ano-\S+)\b'
+      scope: support.type.basis.mercurius
+
+    - match: '"[^"]*"'
+      scope: string.quoted.double.mercurius
+
+    - match: "'[^']*'"
+      scope: string.quoted.single.mercurius
+
+    - match: '\S+\.(?:qrst|xyz|chk|mo)\b'
+      scope: string.unquoted.filename.mercurius
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.mercurius
+
+  geometry_block:
+    - match: '#.*$'
+      scope: comment.line.number-sign.mercurius
+
+    - match: '^\s*(end)\b'
+      captures:
+        1: keyword.control.end.mercurius
+      pop: true
+
+    - match: '^\s*([A-Z][a-z]?)(?=\s+[+-]?(?:\d|\.))'
+      captures:
+        1: entity.name.type.element.mercurius
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.mercurius

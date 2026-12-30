@@ -9,6 +9,7 @@ from typing import Optional
 PROGRAM_TO_SUFFIX = {
     "qe": ".in",
     "lammps": ".lmp",
+    "rapid": ".lmp",
     "orca": ".inp",
     "nn": ".nn",
 }
@@ -35,12 +36,26 @@ _ORCA_BLOCK_RE = re.compile(
     re.IGNORECASE,
 )
 _ORCA_COORD_RE = re.compile(r"^\s*\*\s*(?:xyz|xyzfile|int|gzmt)\b", re.IGNORECASE)
+_MERCURIUS_STRONG_RE = re.compile(
+    r"(?:^\s*(?:cas_solver|cas_twos|cas_nroots|cas_nelec|cas_norb|restart_write|restart_read|memory_mb)\b"
+    r"|^\s*jk\s+(?:incore|direct|df|ri)\b|\.qrst\b)",
+    re.IGNORECASE,
+)
+_MERCURIUS_GEOM_RE = re.compile(r"^\s*geometry\b", re.IGNORECASE)
+_MERCURIUS_WEAK_RE = re.compile(
+    r"^\s*(basis|charge|multiplicity|symmetry|threads|casci|casscf)\b",
+    re.IGNORECASE,
+)
 _NN_STRONG_RE = re.compile(
     r"^\s*(?:nn_type_short|symfunction_short|global_hidden_layers_short|use_short_forces)\b",
     re.IGNORECASE,
 )
 _NN_WEAK_RE = re.compile(
     r"^\s*(?:atom_energy|cutoff_type|number_of_elements|elements|mean_energy|scale_symmetry_functions)\b",
+    re.IGNORECASE,
+)
+_RAPID_STRONG_RE = re.compile(
+    r"(?:^\s*pair_style\s+(?:runner|hdnnp)\b|\b(?:showew|showewsum|cflength|cfenergy)\b)",
     re.IGNORECASE,
 )
 _LAMMPS_UNITS_RE = re.compile(
@@ -62,7 +77,7 @@ _LAMMPS_CORE_CMDS = _LAMMPS_STRONG_CMDS | {
 
 
 def sniff_program_from_content(content: str) -> Optional[str]:
-    """Identify qe, orca, nn, or lammps from input text; return None for output logs."""
+    """Identify qe, orca, mercurius, nn, rapid, or lammps from text; None for output logs."""
     if not content or not content.strip():
         return None
 
@@ -73,6 +88,9 @@ def sniff_program_from_content(content: str) -> Optional[str]:
 
     qe_cards = 0
     nn_weak = 0
+    mercurius_has_geom = False
+    mercurius_weak = set()
+    rapid_strong = False
     lammps_hits = set()
     lammps_strong = False
 
@@ -91,16 +109,27 @@ def sniff_program_from_content(content: str) -> Optional[str]:
         if _ORCA_BLOCK_RE.match(stripped) or _ORCA_COORD_RE.match(stripped):
             return "orca"
 
-        if _NN_STRONG_RE.match(stripped):
+        code = stripped.split("#", 1)[0].strip()
+        if not code:
+            continue
+
+        if _MERCURIUS_STRONG_RE.search(code):
+            return "mercurius"
+        if _MERCURIUS_GEOM_RE.match(code):
+            mercurius_has_geom = True
+        m_weak = _MERCURIUS_WEAK_RE.match(code)
+        if m_weak:
+            mercurius_weak.add(m_weak.group(1).lower())
+
+        if _NN_STRONG_RE.match(code):
             return "nn"
-        if _NN_WEAK_RE.match(stripped):
+        if _NN_WEAK_RE.match(code):
             nn_weak += 1
             if nn_weak >= 2:
                 return "nn"
 
-        code = stripped.split("#", 1)[0].strip()
-        if not code:
-            continue
+        if _RAPID_STRONG_RE.search(code):
+            rapid_strong = True
         if _LAMMPS_UNITS_RE.match(code):
             lammps_strong = True
         first = code.split(None, 1)[0]
@@ -109,6 +138,10 @@ def sniff_program_from_content(content: str) -> Optional[str]:
             if first in _LAMMPS_STRONG_CMDS:
                 lammps_strong = True
 
+    if (mercurius_has_geom and len(mercurius_weak) >= 1) or len(mercurius_weak) >= 3:
+        return "mercurius"
+    if rapid_strong:
+        return "rapid"
     if lammps_strong or len(lammps_hits) >= 2:
         return "lammps"
     return None
@@ -142,11 +175,17 @@ def detect_program(
                 return None
         detected = sniff_program_from_content(text)
         if detected:
+            if detected == "lammps" and (suffix == ".rapid" or "rapid" in name):
+                return "rapid"
             return detected
 
     if not file_path:
         return None
 
+    if suffix == ".rapid" or "rapid" in name:
+        return "rapid"
+    if suffix in {".mercurius", ".merc"} or "mercurius" in name:
+        return "mercurius"
     if suffix in {".lmp", ".lammps"} or name.startswith("in.") or "lammps" in name:
         return "lammps"
     if suffix in {".in", ".qe", ".pw"}:

@@ -136,6 +136,35 @@ class SublimeCheesePackageTests(unittest.TestCase):
             "disabled",
         )
 
+    def test_rapid_mercurius_and_syntax_routing(self):
+        syn_dir = Path(__file__).resolve().parents[1] / "syntaxes"
+        for fname in (
+            "LAMMPS.sublime-syntax",
+            "RAPID.sublime-syntax",
+            "QuantumESPRESSO.sublime-syntax",
+            "ORCA.sublime-syntax",
+            "Mercurius.sublime-syntax",
+        ):
+            p = syn_dir / fname
+            self.assertTrue(p.is_file(), fname)
+            self.assertTrue(p.read_text(encoding="utf-8").startswith("%YAML 1.2"), fname)
+
+        rapid = "units metal\npair_style runner dir ./weights showew yes\nread_data FeO.data\nrun 100\n"
+        mercurius = (
+            "basis def2-svp\ncharge 0\nmultiplicity 1\njk incore\n"
+            "restart_write h2o.qrst\ncasci\ngeometry\nO 0 0 0\nend\n"
+        )
+        self.assertEqual(
+            bridge.resolve_syntax_path("in.feo", content=rapid),
+            "Packages/Cheese/syntaxes/RAPID.sublime-syntax",
+        )
+        self.assertEqual(bridge.infer_program_from_path("in.feo", content=rapid), "lammps")
+        self.assertEqual(
+            bridge.resolve_syntax_path("h2o.inp", content=mercurius),
+            "Packages/Cheese/syntaxes/Mercurius.sublime-syntax",
+        )
+
+
 
 
 if __name__ == "__main__":

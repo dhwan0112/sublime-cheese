@@ -1,0 +1,68 @@
+%YAML 1.2
+---
+name: CHEESE Quantum ESPRESSO
+file_extensions:
+  - qe
+  - pw
+  - in
+scope: source.qe
+version: 2
+
+contexts:
+  main:
+    - match: '[!#].*$'
+      scope: comment.line.qe
+
+    - match: '^\s*(&(?i:control|system|electrons|ions|cell|fcp|rism|dos|projwfc|bands|pp|inputpp|plot|inputph|q2r|matdyn|dynmat))\b'
+      captures:
+        1: entity.name.section.namelist.qe
+      push: namelist
+
+    - match: '^\s*(ATOMIC_SPECIES|ATOMIC_POSITIONS|CELL_PARAMETERS|K_POINTS|ADDITIONAL_K_POINTS|HUBBARD|CONSTRAINTS|OCCUPATIONS|ATOMIC_VELOCITIES|ATOMIC_FORCES|SOLVENTS)\b(.*)$'
+      captures:
+        1: entity.name.section.card.qe
+        2: storage.modifier.qe
+
+    - match: '\b(?i:U|V|J|J0|B)\b'
+      scope: keyword.other.hubbard.qe
+
+    - match: '(?i)\.(?:true|false)\.'
+      scope: constant.language.boolean.qe
+
+    - match: "'[^']*'"
+      scope: string.quoted.single.qe
+
+    - match: '"[^"]*"'
+      scope: string.quoted.double.qe
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.qe
+
+  namelist:
+    - match: '[!#].*$'
+      scope: comment.line.qe
+
+    - match: '^\s*/\s*$'
+      scope: punctuation.section.namelist.end.qe
+      pop: true
+
+    - match: '\b(?i:lda_plus_u|lda_plus_u_kind|Hubbard_U|Hubbard_J|Hubbard_J0|Hubbard_alpha|Hubbard_beta|Hubbard_V|U_projection_type)\b'
+      scope: invalid.deprecated.qe
+
+    - match: '\b([A-Za-z_][A-Za-z0-9_]*)(\s*\([^)]*\))?\s*(=)'
+      captures:
+        1: variable.parameter.qe
+        2: meta.brackets.qe
+        3: keyword.operator.assignment.qe
+
+    - match: '(?i)\.(?:true|false)\.'
+      scope: constant.language.boolean.qe
+
+    - match: "'[^']*'"
+      scope: string.quoted.single.qe
+
+    - match: '"[^"]*"'
+      scope: string.quoted.double.qe
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.qe

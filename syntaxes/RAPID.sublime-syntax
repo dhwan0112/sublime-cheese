@@ -1,0 +1,26 @@
+%YAML 1.2
+---
+name: CHEESE RAPID
+file_extensions:
+  - rapid
+scope: source.lammps.rapid
+version: 2
+extends: Packages/Cheese/syntaxes/LAMMPS.sublime-syntax
+
+contexts:
+  main:
+    - meta_prepend: true
+
+    - match: '#.*$'
+      scope: comment.line.number-sign.rapid
+
+    - match: '"'
+      scope: punctuation.definition.string.begin.rapid
+      push: double_quoted_string
+
+    - match: "'"
+      scope: punctuation.definition.string.begin.rapid
+      push: single_quoted_string
+
+    - match: '\b(runner|hdnnp|4g-hdnnp|sacsf|showew|showewsum|maxew|resetew|cflength|cfenergy|emax|emin|extrapolation|qeq|dir)\b'
+      scope: support.function.rapid

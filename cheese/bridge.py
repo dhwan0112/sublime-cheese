@@ -68,7 +68,47 @@ def infer_program_from_path(
 ) -> Optional[str]:
     """Infer simulation package name (qe, lammps, orca) from content and file path."""
     detected = detect_input_program(file_path, content=content)
+    if detected == "rapid":
+        return "lammps"
     return detected if detected in {"qe", "lammps", "orca"} else None
+
+
+PROGRAM_SYNTAX_MAP: Dict[str, str] = {
+    "lammps": "Packages/Cheese/syntaxes/LAMMPS.sublime-syntax",
+    "rapid": "Packages/Cheese/syntaxes/RAPID.sublime-syntax",
+    "qe": "Packages/Cheese/syntaxes/QuantumESPRESSO.sublime-syntax",
+    "orca": "Packages/Cheese/syntaxes/ORCA.sublime-syntax",
+    "mercurius": "Packages/Cheese/syntaxes/Mercurius.sublime-syntax",
+}
+
+
+def resolve_syntax_path(
+    file_path: Optional[str],
+    content: Optional[str] = None,
+) -> Optional[str]:
+    """Return the Packages/Cheese/syntaxes/*.sublime-syntax path for detected input files."""
+    program = detect_input_program(file_path, content=content)
+    return PROGRAM_SYNTAX_MAP.get(program or "")
+
+
+def sync_view_syntax(view: Any, content: Optional[str] = None) -> None:
+    if sublime is None or view is None or not view.is_valid():
+        return
+    if view.settings().get("is_widget"):
+        return
+    head = content if content is not None else view.substr(sublime.Region(0, min(view.size(), 8192)))
+    target = resolve_syntax_path(view.file_name(), content=head)
+    if not target:
+        return
+    current = view.syntax()
+    if current is not None:
+        cur_path = getattr(current, "path", "") or ""
+        cur_scope = getattr(current, "scope", "") or ""
+        if cur_path == target:
+            return
+        if cur_scope != "text.plain" and not cur_path.startswith("Packages/Cheese/syntaxes/"):
+            return
+    sublime.set_timeout(lambda: view.assign_syntax(target) if view.is_valid() else None, 0)
 
 
 def is_manual_input_file(

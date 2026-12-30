@@ -1,0 +1,71 @@
+%YAML 1.2
+---
+name: CHEESE ORCA
+file_extensions:
+  - inp
+  - orca
+scope: source.orca
+version: 2
+
+contexts:
+  main:
+    - match: '#.*$'
+      scope: comment.line.number-sign.orca
+
+    - match: '\$new_job\b'
+      scope: invalid.deprecated.orca
+
+    - match: '^\s*(!)'
+      captures:
+        1: punctuation.definition.directive.orca
+      push: simple_input
+
+    - match: '^\s*(%(?i:maxcore|moinp|base|id))\b'
+      captures:
+        1: entity.name.section.directive.orca
+
+    - match: '^\s*(%[A-Za-z_][A-Za-z0-9_]*)\b'
+      captures:
+        1: entity.name.section.block.orca
+      push: orca_block
+
+    - match: '^\s*(\*\s*(?i:xyzfile|xyz|int|gzmt))\b'
+      captures:
+        1: entity.name.section.coord.orca
+
+    - match: '^\s*\*\s*$'
+      scope: entity.name.section.coord.orca
+
+    - match: '"[^"]*"'
+      scope: string.quoted.double.orca
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.orca
+
+  simple_input:
+    - match: '#.*$'
+      scope: comment.line.number-sign.orca
+      pop: true
+    - match: '$'
+      pop: true
+    - match: '(?i)\b(?:Grid[1-7]|FinalGrid[1-7]|NoFinalGrid|GridX[1-9])\b'
+      scope: invalid.deprecated.orca
+    - match: '(?i)\b(?:Opt|TightOpt|VeryTightOpt|COPT|Freq|NumFreq|AnFreq|SP|EnGrad|MD|NEB|GOAT|SOLVATOR|TightSCF|VeryTightSCF|SlowConv|VerySlowConv|AutoStart|NoAutoStart|MORead|Rescue|RIJCOSX|RIJONX|RI-JK|NORI|DefGrid[1-3]|D3BJ|D4|CPCM|SMD|LargePrint|PrintMOs|UKS|RKS|UHF|RHF|ROHF|B3LYP|PBE|PBE0|TPSS|r2SCAN|r2SCAN-3c|wB97X-D3|wB97X-D4|wB97M-V|M062X|MP2|DLPNO-CCSD\(T\))\b'
+      scope: keyword.other.orca
+    - match: '(?i)\b(?:def2-(?:SVP|TZVP|TZVPP|QZVP|QZVPP)(?:/[JC])?|ma-def2-\S+|cc-pV[DTQ5]Z(?:/C)?|aug-cc-pV[DTQ5]Z(?:/C)?|STO-3G|6-31G\*\*?|6-311\+?\+?G\*\*?|SARC-\S+)\b'
+      scope: support.type.basis.orca
+
+  orca_block:
+    - match: '#.*$'
+      scope: comment.line.number-sign.orca
+    - match: '\b(?i:end)\b'
+      scope: keyword.control.end.orca
+      pop: true
+    - match: '(?i)\b(?:true|false)\b'
+      scope: constant.language.boolean.orca
+    - match: '"[^"]*"'
+      scope: string.quoted.double.orca
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.orca
+    - match: '\b([A-Za-z_][A-Za-z0-9_]*)\b'
+      scope: variable.parameter.orca

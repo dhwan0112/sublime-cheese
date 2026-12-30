@@ -65,10 +65,14 @@ class CheeseFimListener(sublime_plugin.EventListener):
 
 
 class CheeseBridgeListener(sublime_plugin.EventListener):
+    def on_load_async(self, view: Any) -> None:
+        bridge.sync_view_syntax(view)
+
     def on_post_save_async(self, view: Any) -> None:
         settings = bridge.load_settings_dict()
         manual_exts = settings.get("manual_extensions", [".in", ".inp", ".lmp", ".nn"])
         head = view.substr(sublime.Region(0, min(view.size(), 8192)))
+        bridge.sync_view_syntax(view, content=head)
         if bridge.is_manual_input_file(view.file_name(), manual_exts, content=head):
             bridge.validate_view_async(view)
 

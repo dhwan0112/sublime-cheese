@@ -1,0 +1,59 @@
+%YAML 1.2
+---
+name: CHEESE LAMMPS
+file_extensions:
+  - lmp
+  - lammps
+scope: source.lammps
+version: 2
+
+contexts:
+  main:
+    - match: '#.*$'
+      scope: comment.line.number-sign.lammps
+
+    - match: '"'
+      scope: punctuation.definition.string.begin.lammps
+      push: double_quoted_string
+
+    - match: "'"
+      scope: punctuation.definition.string.begin.lammps
+      push: single_quoted_string
+
+    - match: '\$\{[A-Za-z0-9_]+\}|\$[A-Za-z]'
+      scope: variable.other.lammps
+
+    - match: '\b[vcf]_[A-Za-z0-9_]+(?:\[\d+\])*\b'
+      scope: variable.parameter.lammps
+
+    - match: '\b(?:ave/spatial|reax/c)\b'
+      scope: invalid.deprecated.lammps
+
+    - match: '^\s*(units|atom_style|atom_modify|dimension|boundary|newton|processors|lattice|region|create_box|create_atoms|mass|pair_style|pair_coeff|pair_modify|bond_style|bond_coeff|angle_style|angle_coeff|dihedral_style|dihedral_coeff|improper_style|improper_coeff|kspace_style|kspace_modify|neighbor|neigh_modify|timestep|fix|unfix|fix_modify|compute|uncompute|compute_modify|thermo|thermo_style|thermo_modify|dump|undump|dump_modify|velocity|minimize|min_style|min_modify|run|rerun|read_data|read_restart|write_data|write_restart|write_dump|group|variable|set|delete_atoms|displace_atoms|replicate|change_box|reset_timestep|clear|include|jump|label|next|if|then|elif|else|print|quit|shell|package|suffix|echo|log)\b'
+      captures:
+        1: keyword.control.lammps
+
+    - match: '\b(metal|real|lj|si|cgs|electron|micro|nano|atomic|charge|full|molecular|nvt|npt|nve|langevin|temp|iso|aniso|tri|drag|hdnnp|eam|eam/alloy|eam/fs|lj/cut|coul/long|pppm|msm|reaxff|tersoff|meam|morse|hybrid|hybrid/overlay|cg|sd|fire|custom|step|etotal|pe|ke|press|vol|lx|ly|lz|all|equal|index|loop|string|yes|no|true|false)\b'
+      scope: support.constant.lammps
+
+    - match: '(?i)\b[+-]?(?:\d+\.?\d*|\.\d+)(?:[ed][+-]?\d+)?\b'
+      scope: constant.numeric.lammps
+
+    - match: '&\s*$'
+      scope: punctuation.separator.continuation.lammps
+
+  double_quoted_string:
+    - meta_scope: string.quoted.double.lammps
+    - match: '\\.'
+      scope: constant.character.escape.lammps
+    - match: '\$\{[A-Za-z0-9_]+\}|\$[A-Za-z]'
+      scope: variable.other.lammps
+    - match: '"'
+      scope: punctuation.definition.string.end.lammps
+      pop: true
+
+  single_quoted_string:
+    - meta_scope: string.quoted.single.lammps
+    - match: "'"
+      scope: punctuation.definition.string.end.lammps
+      pop: true
