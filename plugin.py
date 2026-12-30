@@ -1,5 +1,6 @@
 from typing import Any, Optional
 
+import sublime
 import sublime_plugin
 
 from .cheese import bridge, fim
@@ -67,7 +68,8 @@ class CheeseBridgeListener(sublime_plugin.EventListener):
     def on_post_save_async(self, view: Any) -> None:
         settings = bridge.load_settings_dict()
         manual_exts = settings.get("manual_extensions", [".in", ".inp", ".lmp", ".nn"])
-        if bridge.is_manual_input_file(view.file_name(), manual_exts):
+        head = view.substr(sublime.Region(0, min(view.size(), 8192)))
+        if bridge.is_manual_input_file(view.file_name(), manual_exts, content=head):
             bridge.validate_view_async(view)
 
     def on_hover(self, view: Any, point: int, hover_zone: int) -> None:

@@ -13,6 +13,7 @@ try:
 except ImportError:
     sublime = None  # type: ignore[assignment]
 
+from .detect import detect_program
 from .manuals import lookup_manual
 from .templates import load_extra_context
 from .validator import validate_input_file
@@ -52,32 +53,37 @@ def resolve_python_bin(configured: str) -> str:
     return configured or "python3"
 
 
-def infer_program_from_path(file_path: Optional[str]) -> Optional[str]:
-    """Infer simulation package name (qe, lammps, orca) from file path."""
-    if not file_path:
-        return None
-    p = Path(file_path)
-    suffix = p.suffix.lower()
-    if suffix == ".in":
-        return "qe"
-    if suffix == ".lmp":
-        return "lammps"
-    if suffix == ".inp":
-        return "orca"
-    name = p.name.lower()
-    if name.startswith("in.") or "lammps" in name:
-        return "lammps"
-    return None
+def detect_input_program(
+    file_path: Optional[str],
+    content: Optional[str] = None,
+) -> Optional[str]:
+    """Detect simulation program (qe, lammps, orca, nn) via content first, then path."""
+    p = Path(file_path) if file_path else None
+    return detect_program(p, content=content)
 
 
-def is_manual_input_file(file_path: Optional[str], manual_extensions: Sequence[str]) -> bool:
-    if not file_path:
-        return False
-    p = Path(file_path)
-    normalized = {ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in manual_extensions}
-    if p.suffix.lower() in normalized:
-        return True
-    return p.name.lower().startswith("in.") and ".lmp" in normalized
+def infer_program_from_path(
+    file_path: Optional[str],
+    content: Optional[str] = None,
+) -> Optional[str]:
+    """Infer simulation package name (qe, lammps, orca) from content and file path."""
+    detected = detect_input_program(file_path, content=content)
+    return detected if detected in {"qe", "lammps", "orca"} else None
+
+
+def is_manual_input_file(
+    file_path: Optional[str],
+    manual_extensions: Sequence[str],
+    content: Optional[str] = None,
+) -> bool:
+    if file_path:
+        p = Path(file_path)
+        normalized = {ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in manual_extensions}
+        if p.suffix.lower() in normalized:
+            return True
+        if p.name.lower().startswith("in.") and ".lmp" in normalized:
+            return True
+    return detect_input_program(file_path, content=content) is not None
 
 
 def _run_external_backend_cli(
@@ -244,7 +250,8 @@ def lookup_for_view(view: Any) -> None:
         )
         return
 
-    program = infer_program_from_path(view.file_name())
+    head = view.substr(sublime.Region(0, min(view.size(), 8192)))
+    program = infer_program_from_path(view.file_name(), content=head)
     if not program:
         view.show_popup(
             render_popup_html(

@@ -31,8 +31,51 @@ class SublimeCheesePackageTests(unittest.TestCase):
         self.assertEqual(fim.resolve_fim_mode("notes.txt", AUTO_EXTS, MANUAL_EXTS), "disabled")
 
         extra = bridge.fetch_extra_context("pw.in", {})
-        payload = fim.build_infill_payload("ecutwfc = ", "\n/", input_extra=extra)
+        payload = fim.build_infill_payload(
+            "ecutwfc = ",
+            "\n/",
+            input_extra=extra,
+            stop=["\n"],
+        )
         self.assertEqual(payload["input_extra"][0]["filename"], "qe_pw_ref.in")
+        self.assertEqual(payload["temperature"], 0.0)
+        self.assertEqual(payload["samplers"], ["top_p", "temperature", "infill"])
+        self.assertEqual(payload["stop"], ["\n"])
+
+    def test_dynamic_stop_sequences_and_postprocess(self):
+        self.assertEqual(
+            fim.build_stop_sequences("inline", "\nreturn x", line_after="])"),
+            ["\n", "])"],
+        )
+        self.assertEqual(
+            fim.build_stop_sequences("block", "\n\n    return total\n", line_after=""),
+            ["\n    return total", "\n\n"],
+        )
+        self.assertEqual(
+            fim.postprocess_infill_content(
+                "60.0,\n  ecutrho = 480.0,\n  mixing_beta = 0.",
+                stop_type="limit",
+                suffix="\n/",
+            ),
+            "60.0,\n  ecutrho = 480.0,",
+        )
+        self.assertEqual(
+            fim.postprocess_infill_content(
+                "3])",
+                stop_type="word",
+                suffix="])\n",
+                line_after="])",
+            ),
+            "3",
+        )
+        self.assertEqual(
+            fim.postprocess_infill_content(
+                "float(line.split()[3])\n",
+                stop_type="eos",
+                suffix="\n    return val",
+            ),
+            "float(line.split()[3])",
+        )
 
     def test_loopback_guard_and_roundtrip(self):
         with self.assertRaises(ValueError):
@@ -41,7 +84,7 @@ class SublimeCheesePackageTests(unittest.TestCase):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-                body = json.dumps({"content": "return n"}).encode("utf-8")
+                body = json.dumps({"content": "return n", "stop_type": "word"}).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -55,13 +98,14 @@ class SublimeCheesePackageTests(unittest.TestCase):
         port = server.server_address[1]
         threading.Thread(target=server.handle_request, daemon=True).start()
         try:
-            res = fim.request_infill(
+            res, stop_type = fim.request_infill_detailed(
                 f"http://127.0.0.1:{port}/infill",
                 fim.build_infill_payload("if n <= 1:\n    ", "\n"),
             )
         finally:
             server.server_close()
         self.assertEqual(res, "return n")
+        self.assertEqual(stop_type, "word")
 
     def test_validators_and_manual_guidance(self):
         msg = manuals.lookup_manual("qe", "ecutwfc", env={})
@@ -73,6 +117,25 @@ class SublimeCheesePackageTests(unittest.TestCase):
             issues = validator.validate_input_file(bad_qe, env={})
             self.assertEqual(len(issues), 1)
             self.assertEqual(issues[0]["line"], 1)
+
+    def test_content_first_program_detection(self):
+        lammps_text = "units metal\natom_style atomic\nfix 1 all nvt temp 300.0 300.0 0.1\n"
+        lammps_log = "LAMMPS (29 Aug 2024)\nReading data file ...\n"
+        for fname in ("md.in", "run.inp", "equil.out", None):
+            self.assertEqual(
+                bridge.infer_program_from_path(fname, content=lammps_text),
+                "lammps",
+            )
+            self.assertEqual(
+                fim.resolve_fim_mode(fname, AUTO_EXTS, MANUAL_EXTS, content=lammps_text),
+                "manual",
+            )
+        self.assertIsNone(bridge.infer_program_from_path("sim.out", content=lammps_log))
+        self.assertEqual(
+            fim.resolve_fim_mode("sim.out", AUTO_EXTS, MANUAL_EXTS, content=lammps_log),
+            "disabled",
+        )
+
 
 
 if __name__ == "__main__":

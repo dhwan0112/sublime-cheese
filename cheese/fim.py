@@ -17,6 +17,7 @@ from . import bridge
 SETTINGS_FILE = "Cheese.sublime-settings"
 PHANTOM_KEY = "cheese_fim"
 _DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+DEFAULT_INFILL_SAMPLERS: Tuple[str, ...] = ("top_p", "temperature", "infill")
 
 
 def _normalize_exts(extensions: Sequence[str]) -> Set[str]:
@@ -32,21 +33,24 @@ def resolve_fim_mode(
     file_path: Optional[str],
     auto_extensions: Sequence[str],
     manual_extensions: Sequence[str],
+    content: Optional[str] = None,
 ) -> str:
-    """Return 'manual', 'auto', or 'disabled' according to file extension policy."""
-    if not file_path:
-        return "disabled"
-    p = Path(file_path)
-    suffix = p.suffix.lower()
+    """Return 'manual', 'auto', or 'disabled' using extension policy + content sniffing."""
     manual_set = _normalize_exts(manual_extensions)
     auto_set = _normalize_exts(auto_extensions)
 
-    if suffix in manual_set:
+    if file_path:
+        p = Path(file_path)
+        suffix = p.suffix.lower()
+        if suffix in manual_set:
+            return "manual"
+        if p.name.lower().startswith("in.") and ".lmp" in manual_set:
+            return "manual"
+        if suffix in auto_set:
+            return "auto"
+
+    if bridge.detect_input_program(file_path, content=content) is not None:
         return "manual"
-    if p.name.lower().startswith("in.") and ".lmp" in manual_set:
-        return "manual"
-    if suffix in auto_set:
-        return "auto"
     return "disabled"
 
 
@@ -60,6 +64,45 @@ def validate_loopback_endpoint(endpoint: str) -> str:
     return endpoint
 
 
+def build_stop_sequences(mode: str, suffix: str, line_after: str = "") -> List[str]:
+    """Build 2-stage dynamic stop sequences for FIM completions."""
+    stops: List[str] = []
+    if mode == "inline":
+        stops.append("\n")
+    else:
+        for line in suffix.splitlines():
+            if line.strip():
+                stops.append("\n" + line)
+                break
+        stops.append("\n\n")
+
+    trimmed_after = line_after.strip()
+    if trimmed_after and len(trimmed_after) <= 16 and trimmed_after not in stops:
+        stops.append(trimmed_after)
+    return stops
+
+
+def postprocess_infill_content(
+    content: str,
+    stop_type: str = "",
+    suffix: str = "",
+    line_after: str = "",
+) -> str:
+    """Trim incomplete limit lines, duplicate boundary newlines, and suffix overlap."""
+    if not content:
+        return ""
+    text = content.replace("\r\n", "\n")
+    if stop_type == "limit" and "\n" in text:
+        text = text.rsplit("\n", 1)[0]
+    if suffix.startswith("\n") and text.endswith("\n"):
+        text = text[:-1]
+    if line_after and text.endswith(line_after):
+        text = text[: -len(line_after)]
+    if not text or not text.strip():
+        return ""
+    return text
+
+
 def build_infill_payload(
     prefix: str,
     suffix: str,
@@ -67,6 +110,9 @@ def build_infill_payload(
     n_predict: int = 128,
     max_prefix_chars: int = 12000,
     max_suffix_chars: int = 4000,
+    temperature: float = 0.0,
+    samplers: Optional[Sequence[str]] = DEFAULT_INFILL_SAMPLERS,
+    stop: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Build llama-server /infill request JSON payload."""
     clipped_prefix = prefix[-max_prefix_chars:] if max_prefix_chars > 0 else ""
@@ -75,9 +121,14 @@ def build_infill_payload(
         "input_prefix": clipped_prefix,
         "input_suffix": clipped_suffix,
         "n_predict": int(n_predict),
+        "temperature": float(temperature),
         "cache_prompt": True,
         "stream": False,
     }
+    if samplers:
+        payload["samplers"] = list(samplers)
+    if stop:
+        payload["stop"] = list(stop)
     if input_extra:
         payload["input_extra"] = input_extra
     return payload
@@ -139,8 +190,12 @@ class RequestTracker:
             return current_cursor_pt is None or state[1] != current_cursor_pt
 
 
-def request_infill(endpoint: str, payload: Dict[str, Any], timeout_s: float = 5.0) -> str:
-    """POST payload to loopback llama-server /infill bypassing any HTTP proxies."""
+def request_infill_detailed(
+    endpoint: str,
+    payload: Dict[str, Any],
+    timeout_s: float = 5.0,
+) -> Tuple[str, str]:
+    """POST payload to loopback llama-server /infill and return (content, stop_type)."""
     checked_url = validate_loopback_endpoint(endpoint)
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
@@ -151,7 +206,16 @@ def request_infill(endpoint: str, payload: Dict[str, Any], timeout_s: float = 5.
     )
     with _DIRECT_OPENER.open(req, timeout=timeout_s) as resp:
         raw = resp.read().decode("utf-8", errors="replace")
-    return extract_infill_content(json.loads(raw))
+    data = json.loads(raw)
+    content = extract_infill_content(data)
+    stop_type = data.get("stop_type", "") if isinstance(data, dict) else ""
+    return content, stop_type if isinstance(stop_type, str) else ""
+
+
+def request_infill(endpoint: str, payload: Dict[str, Any], timeout_s: float = 5.0) -> str:
+    """POST payload to loopback llama-server /infill bypassing any HTTP proxies."""
+    content, _ = request_infill_detailed(endpoint, payload, timeout_s=timeout_s)
+    return content
 
 
 _TRACKER = RequestTracker()
@@ -169,10 +233,13 @@ def _load_fim_settings() -> Dict[str, Any]:
     return {
         "endpoint": s.get("endpoint", "http://127.0.0.1:8012/infill"),
         "debounce_ms": int(s.get("debounce_ms", 250)),
-        "request_timeout_s": float(s.get("request_timeout_s", 5.0)),
-        "n_predict": int(s.get("n_predict", 128)),
-        "max_prefix_chars": int(s.get("max_prefix_chars", 12000)),
-        "max_suffix_chars": int(s.get("max_suffix_chars", 4000)),
+        "request_timeout_s": float(s.get("request_timeout_s", 4.0)),
+        "n_predict": int(s.get("n_predict", 48)),
+        "n_predict_inline": int(s.get("n_predict_inline", 32)),
+        "n_predict_block": int(s.get("n_predict_block", s.get("n_predict", 48))),
+        "temperature": float(s.get("temperature", 0.0)),
+        "max_prefix_chars": int(s.get("max_prefix_chars", 6000)),
+        "max_suffix_chars": int(s.get("max_suffix_chars", 2000)),
         "auto_extensions": s.get(
             "auto_extensions",
             [".py", ".rs", ".sh", ".pbs", ".slurm", ".toml", ".md"],
@@ -244,6 +311,8 @@ def _dispatch_fim_request(
     file_path: Optional[str],
     attach_extra: bool,
     settings: Dict[str, Any],
+    completion_mode: str = "inline",
+    line_after: str = "",
 ) -> None:
     if sublime is None:
         return
@@ -257,17 +326,27 @@ def _dispatch_fim_request(
         if not _TRACKER.is_valid(vid, req_id, cursor_pt):
             return
 
+    n_predict = (
+        settings.get("n_predict_inline", 32)
+        if completion_mode == "inline"
+        else settings.get("n_predict_block", settings.get("n_predict", 48))
+    )
+    stops = build_stop_sequences(completion_mode, suffix, line_after=line_after)
+
     payload = build_infill_payload(
         prefix=prefix,
         suffix=suffix,
         input_extra=extra,
-        n_predict=settings["n_predict"],
+        n_predict=n_predict,
         max_prefix_chars=settings["max_prefix_chars"],
         max_suffix_chars=settings["max_suffix_chars"],
+        temperature=settings.get("temperature", 0.0),
+        samplers=DEFAULT_INFILL_SAMPLERS,
+        stop=stops,
     )
 
     try:
-        suggestion = request_infill(
+        raw_text, stop_type = request_infill_detailed(
             endpoint=settings["endpoint"],
             payload=payload,
             timeout_s=settings["request_timeout_s"],
@@ -275,6 +354,12 @@ def _dispatch_fim_request(
     except (OSError, ValueError, json.JSONDecodeError, urllib.error.URLError):
         return
 
+    suggestion = postprocess_infill_content(
+        raw_text,
+        stop_type=stop_type,
+        suffix=suffix,
+        line_after=line_after,
+    )
     if not suggestion or not _TRACKER.is_valid(vid, req_id, cursor_pt):
         return
 
@@ -290,10 +375,12 @@ def schedule_fim(view: Any, manual: bool) -> None:
 
     settings = _load_fim_settings()
     file_path = view.file_name()
+    head = view.substr(sublime.Region(0, min(view.size(), 8192)))
     mode = resolve_fim_mode(
         file_path,
         settings["auto_extensions"],
         settings["manual_extensions"],
+        content=head,
     )
     if not manual and mode != "auto":
         return
@@ -307,7 +394,17 @@ def schedule_fim(view: Any, manual: bool) -> None:
     max_suf = settings["max_suffix_chars"]
     prefix = view.substr(sublime.Region(max(0, cursor_pt - max_pre), cursor_pt))
     suffix = view.substr(sublime.Region(cursor_pt, min(size, cursor_pt + max_suf)))
+    line_region = view.line(cursor_pt)
+    line_before = view.substr(sublime.Region(line_region.a, cursor_pt))
+    line_after = view.substr(sublime.Region(cursor_pt, line_region.b))
     attach_extra = manual or mode == "manual"
+
+    if not manual:
+        completion_mode = "inline"
+    elif mode == "manual" and line_before.strip():
+        completion_mode = "inline"
+    else:
+        completion_mode = "block"
 
     def run_worker() -> None:
         _dispatch_fim_request(
@@ -319,6 +416,8 @@ def schedule_fim(view: Any, manual: bool) -> None:
             file_path=file_path,
             attach_extra=attach_extra,
             settings=settings,
+            completion_mode=completion_mode,
+            line_after=line_after,
         )
 
     if manual:

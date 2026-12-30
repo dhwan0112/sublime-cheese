@@ -3,6 +3,8 @@ import pkgutil
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Tuple
 
+from .detect import PROGRAM_TO_SUFFIX, detect_program
+
 BUNDLED_TEMPLATES: Dict[str, Tuple[str, ...]] = {
     ".in": ("qe_pw_ref.in",),
     ".lmp": ("lammps_ref.lmp",),
@@ -11,24 +13,22 @@ BUNDLED_TEMPLATES: Dict[str, Tuple[str, ...]] = {
 }
 
 
-def resolve_template_suffix(file_path: Path) -> str:
-    """Map an input file path to its canonical template extension."""
-    suffix = file_path.suffix.lower()
-    if suffix in BUNDLED_TEMPLATES:
-        return suffix
-    name = file_path.name.lower()
-    if name.startswith("in.") or "lammps" in name:
-        return ".lmp"
-    return ""
+def resolve_template_suffix(
+    file_path: Path, content: Optional[str] = None
+) -> str:
+    """Map an input file path to its canonical template extension via content first."""
+    program = detect_program(file_path, content=content)
+    return PROGRAM_TO_SUFFIX.get(program or "", "")
 
 
 def load_extra_context(
     file_path: Path,
     templates_dir: Optional[Path] = None,
     env: Optional[Mapping[str, str]] = None,
+    content: Optional[str] = None,
 ) -> List[Dict[str, str]]:
     """Return llama-server /infill compatible input_extra payloads for file_path."""
-    target_suffix = resolve_template_suffix(file_path)
+    target_suffix = resolve_template_suffix(file_path, content=content)
     if not target_suffix:
         return []
 

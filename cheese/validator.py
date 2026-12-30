@@ -182,6 +182,8 @@ def validate_nn(file_path: Path, env: Optional[Mapping[str, str]] = None) -> Lis
     return []
 
 
+from .detect import PROGRAM_TO_SUFFIX, detect_program
+
 ValidatorFn = Callable[[Path, Optional[Mapping[str, str]]], List[Issue]]
 
 VALIDATORS: Dict[str, ValidatorFn] = {
@@ -193,13 +195,10 @@ VALIDATORS: Dict[str, ValidatorFn] = {
 
 
 def resolve_validator(file_path: Path) -> Optional[ValidatorFn]:
-    suffix = file_path.suffix.lower()
-    if suffix in VALIDATORS:
-        return VALIDATORS[suffix]
-    name = file_path.name.lower()
-    if name.startswith("in.") or "lammps" in name:
-        return validate_lammps
-    return None
+    program = detect_program(file_path)
+    if not program:
+        return None
+    return VALIDATORS.get(PROGRAM_TO_SUFFIX.get(program, ""))
 
 
 def validate_input_file(
