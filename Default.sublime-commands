@@ -1,0 +1,31 @@
+[
+    {
+        "caption": "Cheese: Trigger FIM Completion",
+        "command": "cheese_trigger_fim"
+    },
+    {
+        "caption": "Cheese: Lookup Manual at Cursor",
+        "command": "cheese_lookup_manual"
+    },
+    {
+        "caption": "Cheese: Validate Input File",
+        "command": "cheese_validate_input"
+    },
+    {
+        "caption": "Preferences: Cheese Settings",
+        "command": "edit_settings",
+        "args": {
+            "base_file": "${packages}/Cheese/Cheese.sublime-settings",
+            "default": "{\n\t$0\n}\n"
+        }
+    },
+    {
+        "caption": "Preferences: Cheese Key Bindings",
+        "command": "edit_settings",
+        "args": {
+            "base_file": "${packages}/Cheese/Default.sublime-keymap",
+            "user_file": "${packages}/User/Default (${platform}).sublime-keymap",
+            "default": "[\n\t$0\n]\n"
+        }
+    }
+]

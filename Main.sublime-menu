@@ -1,0 +1,57 @@
+[
+    {
+        "id": "tools",
+        "children": [
+            {
+                "caption": "Cheese",
+                "id": "cheese",
+                "children": [
+                    {
+                        "caption": "Trigger FIM Completion",
+                        "command": "cheese_trigger_fim"
+                    },
+                    {
+                        "caption": "Lookup Manual at Cursor",
+                        "command": "cheese_lookup_manual"
+                    },
+                    {
+                        "caption": "Validate Input File",
+                        "command": "cheese_validate_input"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "preferences",
+        "children": [
+            {
+                "id": "package-settings",
+                "children": [
+                    {
+                        "caption": "Cheese",
+                        "children": [
+                            {
+                                "caption": "Settings",
+                                "command": "edit_settings",
+                                "args": {
+                                    "base_file": "${packages}/Cheese/Cheese.sublime-settings",
+                                    "default": "{\n\t$0\n}\n"
+                                }
+                            },
+                            {
+                                "caption": "Key Bindings",
+                                "command": "edit_settings",
+                                "args": {
+                                    "base_file": "${packages}/Cheese/Default.sublime-keymap",
+                                    "user_file": "${packages}/User/Default (${platform}).sublime-keymap",
+                                    "default": "[\n\t$0\n]\n"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+]

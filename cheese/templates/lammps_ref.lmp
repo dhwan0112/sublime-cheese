@@ -1,0 +1,22 @@
+# LAMMPS reference units: metal -> mass=g/mol, distance=Angstrom, time=ps, energy=eV, temp=K, press=bars
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+
+read_data       structure.data
+
+pair_style      eam/alloy
+pair_coeff      * * potential.eam.alloy Al
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+timestep        0.001
+thermo          100
+thermo_style    custom step temp pe ke etotal press vol
+
+velocity        all create 300.0 12345 mom yes rot yes dist gaussian
+fix             1 all npt temp 300.0 300.0 $(100.0*dt) iso 0.0 0.0 $(1000.0*dt)
+
+run             0

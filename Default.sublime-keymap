@@ -1,0 +1,20 @@
+[
+    {
+        "keys": ["tab"],
+        "command": "cheese_accept_fim",
+        "context": [
+            { "key": "cheese_fim_active", "operator": "equal", "operand": true }
+        ]
+    },
+    {
+        "keys": ["escape"],
+        "command": "cheese_cancel_fim",
+        "context": [
+            { "key": "cheese_fim_active", "operator": "equal", "operand": true }
+        ]
+    }
+    // Optional global shortcuts — copy into your User key bindings via
+    // Preferences > Package Settings > Cheese > Key Bindings:
+    // { "keys": ["alt+space"], "command": "cheese_trigger_fim" },
+    // { "keys": ["alt+k"], "command": "cheese_lookup_manual" }
+]

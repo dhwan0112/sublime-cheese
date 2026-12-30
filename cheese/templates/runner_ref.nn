@@ -1,0 +1,8 @@
+nn_type_short 1
+number_of_elements 2
+elements H O
+global_hidden_layers_short 2
+global_nodes_short 15 15
+global_activation_short t t l
+cutoff_type 1
+symfunction_short H 2 H 0.01 0.0 12.0
